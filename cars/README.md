@@ -174,7 +174,9 @@ scp policy_multi.json pi@10.0.104.45:robot-server/server/policy_latest.json   # 
 
 `watch_multi.py` eğitim sırasında her 100 bin adımda bir yeni beyni yükler, robotların zamanla akıllandığını görürsün. `videos/` klasöründe önce/sonra videoları var.
 
-**Sonuç (1,65 milyon adım):** 5'er dakikalık 5 denemede, araba başına dakikada **0,36 çarpma** (ortalama hayat ~2,8 dk). Hiç bilmeyen (rastgele) arabalarda bu **6,5 çarpma/dk** (ortalama hayat 9 sn): yaklaşık **18 kat** daha az çarpma.
+**Sonuç (2,5 milyon adım):** 5'er dakikalık 5 denemede, araba başına dakikada **0,32 çarpma** (ortalama hayat ~3 dk). Motor/sensör bozuklukları açıkken **0,50 çarpma/dk**. Hiç bilmeyen (rastgele) arabalarda bu **6,5 çarpma/dk** (ortalama hayat 9 sn): yaklaşık **20 kat** daha az çarpma.
+
+Eğitime kaldığı yerden devam etmek için: `cp checkpoint/ppo_multi.zip models/ppo_multi.zip && python train_multi.py --repo ~/SelfDriving-car --steps 1000000 --resume`
 
 **Yöntemin adı:** PPO (Proximal Policy Optimization), pekiştirmeli öğrenme. İki araba tek ağı paylaştığı için buna *parametre paylaşımlı çok ajanlı PPO* denir (MAPPO ailesi).
 
