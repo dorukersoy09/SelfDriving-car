@@ -16,3 +16,9 @@ design/build/
 design/summary.json
 design/pcb/kicad/build/
 design/pcb/kicad/*-backups/
+
+# cars/ (Doruk)
+cars/server/logs/
+cars/training/multi_car/models/
+*.tmp
+__pycache__/

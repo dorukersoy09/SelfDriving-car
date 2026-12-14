@@ -1,0 +1,7 @@
+{
+  "robots": [
+    {"name": "sim1", "role": "learner", "host": "127.0.0.1", "port": 5101},
+    {"name": "sim2", "role": "learner", "host": "127.0.0.1", "port": 5102},
+    {"name": "npc1", "role": "npc",     "host": "127.0.0.1", "port": 5103}
+  ]
+}

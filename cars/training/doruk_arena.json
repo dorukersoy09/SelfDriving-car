@@ -1,0 +1,10 @@
+{
+  "name": "doruk_arena",
+  "description": "Doruk'un platformu: 2 x 2 m duvarli alan, 1 kutu, 1 silindir, 1 NPC + diger ogrenen araba (ikisi de rastgele dolasan robot olarak). Gercek platforma gore x, y, w, h degerlerini metre cinsinden duzelt; merkez (0, 0).",
+  "obstacles": [
+    {"type": "box",    "x": 0.45,  "y": 0.35, "w": 0.15, "h": 0.15},
+    {"type": "circle", "x": -0.35, "y": 0.5,  "r": 0.06},
+    {"type": "pico",   "x": 0.3,   "y": -0.4, "theta": 2.0},
+    {"type": "pico",   "x": -0.5,  "y": 0.0,  "theta": 0.5}
+  ]
+}

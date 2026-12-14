@@ -1,0 +1,6 @@
+{
+  "robots": [
+    {"name": "car1", "role": "learner", "host": "10.0.104.38", "port": 5005},
+    {"name": "car2", "role": "learner", "host": "10.0.104.29", "port": 5005}
+  ]
+}
