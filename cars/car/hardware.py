@@ -82,6 +82,20 @@ class Motors:
         self.right.close()
 
 
+def _is_vl53l1x(bus=1, addr=0x29):
+    """0x29'daki sensor VL53L1X mi? (model id 0x010F = 0xEA). VL53L0X'te 0xC0 = 0xEE."""
+    try:
+        from smbus2 import SMBus, i2c_msg
+        with SMBus(bus) as b:
+            if b.read_byte_data(addr, 0xC0) == 0xEE:        # once salt-okuma ile VL53L0X'i ele
+                return False
+            w, r = i2c_msg.write(addr, [0x01, 0x0F]), i2c_msg.read(addr, 1)
+            b.i2c_rdwr(w, r)
+            return list(r)[0] == 0xEA
+    except OSError:
+        return False
+
+
 class ToFArray:
     """3x VL53L0X. Hepsi acilista 0x29'dadir; XSHUT ile tek tek acip adres veririz."""
 
@@ -93,14 +107,36 @@ class ToFArray:
         self.i2c = busio.I2C(board.SCL, board.SDA)
         # Pin nesnelerini SAKLA: silinirlerse pin serbest kalir ve sensor kapanir.
         self.xshut = [DigitalOutputDevice(p, initial_value=False) for p in XSHUT_PINS]
-        time.sleep(0.05)
-        self.sensors = []
-        for pin, addr in zip(self.xshut, TOF_ADDRESSES):
+        time.sleep(0.2)                                     # engel_kac.py ile ayni: hepsi kapali, otur
+        self.sensors = []                                   # [sol, orta, sag]; baslamayan = None
+        for name, pin, addr in zip(("sol", "orta", "sag"), self.xshut, TOF_ADDRESSES):
             pin.on()
             time.sleep(0.05)
-            s = adafruit_vl53l0x.VL53L0X(self.i2c)          # yeni acilan sensor 0x29'da
-            s.set_address(addr)
-            if hasattr(s, 'start_continuous'):              # surekli olcum: okuma beklemez, daha hizli
+            s = None
+            for attempt in range(3):                        # engel_kac.py gibi 3 deneme
+                try:
+                    if _is_vl53l1x():                       # yesil araba (car1) VL53L1X kullaniyor
+                        import adafruit_vl53l1x
+                        s = adafruit_vl53l1x.VL53L1X(self.i2c)
+                        s.set_address(addr)
+                        s.distance_mode = 2                 # long: 4 m'ye kadar
+                        s.timing_budget = 50
+                        s.start_ranging()
+                        s.is_l1x = True
+                    else:
+                        s = adafruit_vl53l0x.VL53L0X(self.i2c)  # yeni acilan sensor 0x29'da
+                        s.set_address(addr)
+                        s.is_l1x = False
+                    print(f"ToF {name}: {'VL53L1X' if s.is_l1x else 'VL53L0X'} -> {hex(addr)}")
+                    break
+                except (OSError, RuntimeError, ValueError) as e:
+                    print(f"ToF {name}: deneme {attempt + 1} basarisiz -> {e}")
+                    s = None
+                    time.sleep(0.2)
+            if s is None:
+                pin.off()                                   # 0x29'u bir sonrakine birak
+                print(f"ToF {name}: BASLAMADI, TOF_MAX okunacak")
+            elif not s.is_l1x and hasattr(s, 'start_continuous'):            # surekli olcum: okuma beklemez, daha hizli
                 s.start_continuous()
             self.sensors.append(s)
         self.last = [TOF_MAX] * 3
@@ -108,8 +144,17 @@ class ToFArray:
     def read(self):
         """[sol, orta, sag] metre. Gecersiz/uzak olcum = TOF_MAX (simulasyondaki gibi)."""
         for i, s in enumerate(self.sensors):
+            if s is None:
+                continue
             try:
-                mm = s.range
+                if s.is_l1x:
+                    if not s.data_ready:
+                        continue                             # yeni olcum yok: son degeri koru
+                    cm = s.distance
+                    s.clear_interrupt()
+                    mm = -1 if cm is None else cm * 10.0
+                else:
+                    mm = s.range
                 m = mm / 1000.0
                 self.last[i] = TOF_MAX if (mm <= 0 or m > TOF_LIMIT) else m
             except OSError:
@@ -118,8 +163,12 @@ class ToFArray:
 
     def close(self):
         for s in self.sensors:
+            if s is None:
+                continue
             try:
-                if hasattr(s, 'stop_continuous'):
+                if s.is_l1x:
+                    s.stop_ranging()
+                elif hasattr(s, 'stop_continuous'):
                     s.stop_continuous()
             except OSError:
                 pass

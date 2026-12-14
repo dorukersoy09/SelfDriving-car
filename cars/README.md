@@ -154,6 +154,30 @@ python car/car_client.py --name npc1 --sim --port 5103
 python server/brain_server.py --fleet server/fleet_sim.json
 ```
 
+
+## 5. İki arabayı birlikte eğit (çok arabalı simülatör)
+
+`training/multi_car/` klasörü iki arabayı **aynı arenada, aynı beyinle** eğitir. NPC ve engeller de arenada.
+
+**Kurallar (yön söylenmez):**
+- Araba ileri gittikçe puan kazanır (gittiği yol kadar).
+- Duvara, engele, NPC'ye ya da diğer arabaya çarparsa **-10 puan ve oyun biter**. O araba boş bir yere konur ve baştan başlar. Diğer araba devam eder.
+- Araba sadece 3 mesafe sensörünü görür. Engellerden kaçmayı kendi kendine öğrenir, çünkü kaçmazsa oyun biter.
+
+```bash
+cd ~/SelfDriving-car/cars/training/multi_car
+python train_multi.py --repo ~/SelfDriving-car --steps 1000000      # eğit (kesilirse: --resume ile devam)
+python watch_multi.py --repo ~/SelfDriving-car                      # ayrı terminalde: CANLI izle
+python watch_multi.py --repo ~/SelfDriving-car --mode random        # karşılaştırma: hiç bilmeyen arabalar
+scp policy_multi.json pi@10.0.104.45:robot-server/server/policy_latest.json   # sunucuya gönder
+```
+
+`watch_multi.py` eğitim sırasında her 100 bin adımda bir yeni beyni yükler, robotların zamanla akıllandığını görürsün. `videos/` klasöründe önce/sonra videoları var.
+
+**Sonuç (1,65 milyon adım):** 5'er dakikalık 5 denemede, araba başına dakikada **0,36 çarpma** (ortalama hayat ~2,8 dk). Hiç bilmeyen (rastgele) arabalarda bu **6,5 çarpma/dk** (ortalama hayat 9 sn): yaklaşık **18 kat** daha az çarpma.
+
+**Yöntemin adı:** PPO (Proximal Policy Optimization), pekiştirmeli öğrenme. İki araba tek ağı paylaştığı için buna *parametre paylaşımlı çok ajanlı PPO* denir (MAPPO ailesi).
+
 ## Bilinen farklar (gerçekte dikkat)
 
 - **Sensör:** Simülasyon VL53L1X (4 m, 27°) varsayıyor. Seninkiler VL53L0X (yaklaşık 1,2–2 m). İstemci 2 m'nin ötesini "boş" sayıyor. Model zaten 1,5 m'den uzağını aynı görüyor, sorun beklemiyorum ama ilk testlerde gözle.

@@ -95,7 +95,7 @@ def main():
     model.learn(total_timesteps=a.steps, callback=cb, reset_num_timesteps=not a.resume)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     model.save(a.out)
-    cb.export(a.steps)
+    cb.export(model.num_timesteps)
     print(f'\nBitti ({time.time() - cb.t0:.0f} sn). Model: {a.out}.zip  Beyin: {a.policy_json}')
     print('Sunucuya gondermek icin:  scp policy_multi.json pi@10.0.104.45:robot-server/server/policy_latest.json')
 
