@@ -4,7 +4,7 @@
 #   tests/run_all.sh --ros    # + ROS 2 / Gazebo entegrasyon testi (1-2 dk, ROS kurulu olmali)
 cd "$(dirname "$0")/.."
 fail=0
-for t in test_pai_gym test_pai_robot test_pi4_tof test_pi4_run test_pico_tof test_pico_main test_pico_bench test_calibration test_design test_pcb test_kicad_schematic test_board; do
+for t in test_pai_gym test_pai_robot test_cars_tof test_pi4_tof test_pi4_run test_pico_tof test_pico_main test_pico_bench test_calibration test_design test_pcb test_kicad_schematic test_board; do
   py=.venv/bin/python; case $t in test_board|test_design|test_pcb|test_kicad_schematic) py=python3;; esac   # pcbnew/Pillow sistem Python'unda
   out=$($py "tests/$t.py" 2>&1); code=$?
   out=$(echo "$out" | grep -v "assert \"\"traits\"\"\|wxApp")

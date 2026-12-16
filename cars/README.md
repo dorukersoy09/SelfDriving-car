@@ -37,6 +37,7 @@ Bu, referans projenin birebir yöntemi (Stable-Baselines3 PPO). Duckietown'daki 
 | `car/hardware.py` | her araba | motorlar, 3 ToF, MPU-6050. **Kalibrasyon sayıları burada** |
 | `car/car_client.py` | her araba | sensörleri sunucuya yollar, komutları uygular. `--test`, `--calibrate`, `--sim` |
 | `car/imu_test.py` | araba | MPU-6050 "hep 0" sorununu teşhis eder |
+| `car/tof_measure.py`, `car/tof_fit.py` | araba / laptop | ToF sensörlerini ölç, düzelt, eğitim gürültüsünü üret (bölüm 6) |
 | `server/brain_server.py` | sunucu Pi | ortak model + NPC kontrolü + kayıt |
 | `server/fleet.json` | sunucu Pi | robotların IP'leri ve rolleri |
 | `server/policy_latest.json` | sunucu Pi | eğitilmiş model (hazır bir tane ekli) |
@@ -179,6 +180,42 @@ scp policy_multi.json pi@10.0.104.45:robot-server/server/policy_latest.json   # 
 Eğitime kaldığı yerden devam etmek için: `cp checkpoint/ppo_multi.zip models/ppo_multi.zip && python train_multi.py --repo ~/SelfDriving-car --steps 1000000 --resume`
 
 **Yöntemin adı:** PPO (Proximal Policy Optimization), pekiştirmeli öğrenme. İki araba tek ağı paylaştığı için buna *parametre paylaşımlı çok ajanlı PPO* denir (MAPPO ailesi).
+
+## 6. Sensörler farklı ölçüyorsa: ölç, düzelt, eğitime ver
+
+Her ToF sensörü biraz farklıdır: biri hep birkaç cm fazla der, biri daha titrektir, biri bazen hiç ölçemez. Sensörleri birbirine benzetmeye çalışmıyoruz. **Ortak zemin şu:** her sensörün sapmasını arabada düzeltiriz, geriye kalan titremeyi ise eğitime veririz. Simülasyon her bölümde her sensöre ölçülen aralıktan (en iyiden en kötünün %25 fazlasına) rastgele bir "kişilik" seçer. Tek beyin hepsiyle çalışmayı öğrenir.
+
+**1. Ölç (her arabada, motor çalışmaz).** Düz, mat bir yüzey (beyaz karton) ve cetvel. Mesafeyi sensörün ön yüzünden ölç, sensör yüzeye DİK baksın (sol/sağ sensör için arabayı 30° çevir).
+
+```bash
+cd ~/car
+~/carenv/bin/python tof_measure.py --car car1        # 3 sensör x 6 mesafe (10..150 cm), her biri 100 okuma, ~10 dk
+```
+
+**2. Arabanın düzeltmesini yaz** (aynı arabada). `tof_calibration.json` oluşur, `hardware.py` açılışta okur:
+
+```bash
+python3 tof_fit.py tof_car1.csv --car car1
+```
+
+Tablo her sensör için düzeltmeyi (`scale * okunan + offset`), titremeyi (std), dropout ve spike oranını gösterir. Bir sensörün std'si diğerlerinden çok büyükse (örn. 3 cm'den fazla) önce kablosunu, lens filmini ve açısını kontrol et.
+
+**3. Eğitim gürültüsünü üret** (laptopta, iki arabanın CSV'leriyle):
+
+```bash
+scp pi@<car1-ip>:car/tof_car1.csv pi@<car2-ip>:car/tof_car2.csv .
+python3 cars/car/tof_fit.py tof_car1.csv tof_car2.csv --noise-out cars/training/multi_car/tof_noise.json
+```
+
+**4. Mevcut modeli bu gürültüyle eğitmeye devam et:**
+
+```bash
+cd cars/training/multi_car
+python train_multi.py --repo ~/SelfDriving-car --resume --noise tof_noise.json --steps 1000000
+python watch_multi.py --repo ~/SelfDriving-car --noise tof_noise.json   # izle
+```
+
+Arabada ayrıca her sensörün son 3 okumasının **medyanı** alınır (`hardware.py`, `TOF_FILTER`): tek bir saçma okuma (ani 4 m ya da 0 cm) beyne ulaşmaz. Simülasyon `--noise` ile aynı filtreyi uygular, yani model gerçekte göreceği sinyalin aynısını görür. `--noise` verilmezse eğitim eskisi gibi çalışır (aynı tohumla aynı sonuç).
 
 ## Bilinen farklar (gerçekte dikkat)
 
