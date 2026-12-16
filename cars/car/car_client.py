@@ -39,6 +39,12 @@ SAFETY_STOP = 0.07     # m
 RANDOM_COMMANDS = ((0.20, 0.0), (0.12, 1.5), (0.12, -1.5), (0.0, 2.5), (0.0, -2.5))
 
 
+def _default_repo():
+    """--sim icin pai_gym: once bu depo (SelfDriving-car), yoksa ~/physical-ai."""
+    root = Path(__file__).resolve().parent.parent.parent
+    return root if (root / 'pai_gym').is_dir() else Path.home() / 'physical-ai'
+
+
 def random_command(ranges, state, now):
     left, center, right = ranges[:3]
     if center < 0.20 or min(left, right) < 0.10:
@@ -176,7 +182,7 @@ def main():
     p.add_argument('--test', action='store_true', help='sadece sensorleri goster')
     p.add_argument('--calibrate', action='store_true', help='hiz kalibrasyonu')
     p.add_argument('--sim', action='store_true', help='donanim yerine simulasyon (laptopta deneme)')
-    p.add_argument('--repo', default=str(Path.home() / 'physical-ai'), help='--sim icin physical-ai deposu')
+    p.add_argument('--repo', default=str(_default_repo()), help='--sim icin pai_gym iceren depo')
     p.add_argument('--scenario', default=None, help='--sim icin senaryo (ad ya da .json yolu)')
     p.add_argument('--seconds', type=float, default=0)
     a = p.parse_args()

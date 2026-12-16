@@ -25,14 +25,22 @@ HERE = Path(__file__).resolve().parent
 STALE_S = 0.5          # bu kadar suredir telemetri gelmiyorsa robot "cevrimdisi"
 
 
+def default_repo():
+    """pai_robot paketini bul: once bu deponun koku (SelfDriving-car), sonra ~/robot-server, sonra ~/physical-ai."""
+    for c in (HERE.parent.parent, HERE.parent, Path.home() / 'physical-ai'):
+        if (c / 'pai_robot').is_dir():
+            return str(c)
+    return str(Path.home() / 'physical-ai')
+
+
 def import_pai_robot(repo):
     sys.path.insert(0, str(Path(repo).expanduser()))
     try:
         from pai_robot.policy import ACTIONS, Policy
         from pai_robot.udp import UdpRobot
     except ImportError as e:
-        raise SystemExit(f'physical-ai deposu bulunamadi ({repo}): {e}\n'
-                         f'  git clone https://github.com/yalcins/physical-ai ~/physical-ai')
+        raise SystemExit(f'pai_robot bulunamadi ({repo}): {e}\n'
+                         f'  Mac\'ten deploy.sh calistir (pai_robot\'u da kopyalar) ya da --repo ile yolu ver.')
     return ACTIONS, Policy, UdpRobot
 
 
@@ -130,7 +138,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--fleet', default=str(HERE / 'fleet.json'))
     p.add_argument('--policy', default=str(HERE / 'policy_latest.json'))
-    p.add_argument('--repo', default=str(Path.home() / 'physical-ai'), help='physical-ai deposunun yeri')
+    p.add_argument('--repo', default=default_repo(), help='pai_robot klasorunu iceren depo (otomatik bulunur)')
     p.add_argument('--mode', choices=['model', 'rule'], default='model')
     p.add_argument('--hz', type=float, default=20.0, help='kontrol dongusu (simulasyon 20 Hz ile egitildi)')
     p.add_argument('--only', nargs='*', help='sadece bu adlardaki robotlar')

@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--repo', default=str(Path.home() / 'physical-ai'), help='physical-ai deposu')
+    p.add_argument('--repo', default=str(HERE.parent.parent.parent), help='physical-ai deposu')
     p.add_argument('--steps', type=int, default=1_000_000)
     p.add_argument('--arenas', type=int, default=4, help='paralel arena sayisi (her birinde 2 araba)')
     p.add_argument('--cars', type=int, default=2)
