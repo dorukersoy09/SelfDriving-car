@@ -21,6 +21,7 @@ import numpy as np
 
 from pai_gym.world import (HALF, TOF_SENSORS, TOF_MAX, WHEEL_RADIUS, WHEEL_SEPARATION,
                            Box, Circle, PicoBot, World)
+from tof_noise import SensorNoise, load_noise
 
 # Gercek araba ile ayni 5 hareket (pai_robot/policy.py ACTIONS ile ayni sira!)
 ACTIONS = (
@@ -55,8 +56,12 @@ class Car:
     """Bir ogrenen araba. Kendi World nesnesi var: o World'un 'robot'u bu araba,
     engelleri ise ortak engeller + NPC'ler + diger arabalarin daireleri."""
 
-    def __init__(self, idx, rng, radius, frames, sensor_noise=True):
+    def __init__(self, idx, rng, radius, frames, sensor_noise=True, noise=None):
         self.idx = idx
+        # noise verilirse (tof_noise.json) gurultuyu World degil SensorNoise ekler: her sensor ayri
+        self.noise = None if noise is None else SensorNoise(noise, rng)
+        if self.noise:
+            sensor_noise = False
         self.radius = radius
         self.frames = frames
         self.proxy = Circle(0.0, 0.0, radius)        # baskalarinin gordugu daire
@@ -82,6 +87,10 @@ class Car:
     def theta(self):
         return self.world.theta
 
+    def read_ranges(self):
+        clean = self.world.read_tof()
+        return clean if self.noise is None else self.noise.apply(clean)
+
     def sync_proxy(self):
         self.proxy.x, self.proxy.y = self.world.x, self.world.y
 
@@ -99,7 +108,10 @@ class MultiArena:
 
     def __init__(self, n_cars=2, n_npcs=None, scenario=DEFAULT_SCENARIO, seed=None,
                  robot_radius=0.10, frames=3, dt=0.05, max_steps=1000, randomize=True,
-                 sensor_noise=True):
+                 sensor_noise=True, noise=None):
+        # noise: tof_noise.json'un icerigi (sozluk) ya da dosya yolu. None = eski davranis (tek, ortak gurultu)
+        if isinstance(noise, (str, Path)):
+            noise = load_noise(noise)
         self.rng = np.random.default_rng(seed)
         self.dt, self.max_steps, self.randomize = dt, max_steps, randomize
         self.meta, static, npc_poses = load_static(scenario)
@@ -111,7 +123,7 @@ class MultiArena:
                 npc_poses.append((0.0, 0.0, 0.0))
             npc_poses = npc_poses[:n_npcs]
         self.npcs = [PicoBot(x, y, th) for x, y, th in npc_poses]
-        self.cars = [Car(i, self.rng, robot_radius, frames, sensor_noise) for i in range(n_cars)]
+        self.cars = [Car(i, self.rng, robot_radius, frames, sensor_noise, noise) for i in range(n_cars)]
         for car in self.cars:                        # her arabanin dunyasi: herkes, kendisi haric
             others = [c.proxy for c in self.cars if c is not car]
             car.world.obstacles = self.static + self.npcs + others
@@ -160,9 +172,12 @@ class MultiArena:
             car.perturb = {'motor_scale': (1.0, 1.0), 'latency': 0, 'sensor_bias': 0.0, 'sensor_dropout': 0.0}
         car.world.sensor_bias = car.perturb['sensor_bias']
         car.world.sensor_dropout = car.perturb['sensor_dropout']
+        if car.noise:                                # olculmus gurultu: sapma/dropout SensorNoise'da
+            car.world.sensor_bias = car.world.sensor_dropout = 0.0
+            car.noise.new_episode()
         car.pending = [None] * car.perturb['latency']
         car.steps, car.score = 0, 0.0
-        car.last_ranges = car.world.read_tof()
+        car.last_ranges = car.read_ranges()
         car.history = [np.array(car.last_ranges)] * car.frames
 
     def _move(self, car, v, w):
@@ -210,7 +225,7 @@ class MultiArena:
         out = []
         for car, v in zip(self.cars, speeds):
             car.steps += 1
-            car.last_ranges = car.world.read_tof()
+            car.last_ranges = car.read_ranges()
             car.remember()
             crashed = car.world.collided()
             reward = v                              # ilerledikce puan (yon soylenmez)

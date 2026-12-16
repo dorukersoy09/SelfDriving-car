@@ -2,6 +2,7 @@
 
     python train_multi.py                      # 1 milyon adim (~30 dk laptopta)
     python train_multi.py --steps 200000       # hizli deneme
+    python train_multi.py --noise tof_noise.json --resume   # olculmus sensor gurultusuyle devam et
     python watch_multi.py                      # BASKA bir terminalde: egitimi canli izle
 
 Egitim sirasinda her --export-every adimda model policy_multi.json olarak disari yazilir.
@@ -30,6 +31,8 @@ def main():
     p.add_argument('--policy-json', default=str(HERE / 'policy_multi.json'))
     p.add_argument('--export-every', type=int, default=50_000)
     p.add_argument('--resume', action='store_true', help='--out modelinden devam et (kaldigi yerden)')
+    p.add_argument('--noise', default=None,
+                   help='olculmus sensor gurultusu (tof_noise.json, car/tof_fit.py uretir). Yoksa eski tek gurultu')
     a = p.parse_args()
 
     sys.path.insert(0, str(Path(a.repo).expanduser() / 'pai_gym'))
@@ -38,7 +41,9 @@ def main():
     from evaluate import export_policy            # physical-ai'nin kendi disa aktaricisi
     from multi_arena import make_vec_env
 
-    env = make_vec_env(n_arenas=a.arenas, n_cars=a.cars, n_npcs=a.npcs, robot_radius=a.radius)
+    if a.noise:
+        print(f'Sensor gurultusu: {a.noise} (her sensor, her bolum ayri)')
+    env = make_vec_env(n_arenas=a.arenas, n_cars=a.cars, n_npcs=a.npcs, robot_radius=a.radius, noise=a.noise)
     if a.resume and Path(a.out + '.zip').exists():
         model = PPO.load(a.out, env=env, device='cpu')
         print(f'Devam ediliyor: {a.out}.zip ({model.num_timesteps:,} adimdan)')

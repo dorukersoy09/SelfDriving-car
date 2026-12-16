@@ -13,8 +13,10 @@ Kurulum (arabada):
   sudo apt install -y python3-gpiozero python3-smbus2 i2c-tools
   pip install adafruit-circuitpython-vl53l0x   (venv icinde, bkz. README)
 """
+import json
 import math
 import time
+from pathlib import Path
 
 # ------------------------------------------------------------------
 # KALIBRASYON: bunlari kendi arabana gore OLC ve degistir (README, "Kalibrasyon").
@@ -37,6 +39,56 @@ MPU_ADDRESS = 0x68
 
 TOF_MAX = 4.0     # m: "hicbir sey gorunmuyor" degeri (simulasyonla ayni)
 TOF_LIMIT = 2.0   # m: VL53L0X bundan uzagi guvenilir olcemez -> TOF_MAX say
+
+# ------------------------------------------------------------------
+# SENSOR DUZELTME + YUMUSATMA
+# Her ToF sensoru biraz farkli olcer (biri hep 2 cm fazla der, digeri daha "titrek"tir).
+#  1) Duzeltme: tof_measure.py ile duvara bilinen mesafelerden olc, tof_fit.py bu dosyayi uretir:
+#       tof_calibration.json  ->  dogru_mesafe = scale * okunan + offset   (her sensor icin ayri)
+#     Dosya yoksa duzeltme yapilmaz (scale 1, offset 0).
+#  2) Yumusatma: son TOF_FILTER olcumun ORTANCASI (medyan). Tek bir sacma okumayi (ani 4 m ya da
+#     ani 0 cm) yok eder. 3 iyi bir deger: 20 Hz'de en fazla ~1 adim gecikme ekler.
+#     Simulasyon da bu gecikmeyi "latency" bozuklugu olarak zaten ogretiyor.
+# ------------------------------------------------------------------
+TOF_CALIBRATION_FILE = Path(__file__).resolve().parent / 'tof_calibration.json'
+TOF_FILTER = 3    # medyan penceresi (1 = filtre yok)
+
+
+def load_tof_calibration(path=TOF_CALIBRATION_FILE):
+    """[(scale, offset)] x 3 (sol, orta, sag). Dosya yoksa duzeltmesiz (1, 0)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+        cal = [(float(s['scale']), float(s['offset'])) for s in data['sensors'][:3]]
+        print(f'ToF kalibrasyonu yuklendi: {path}')
+        return cal
+    except FileNotFoundError:
+        return [(1.0, 0.0)] * 3
+    except (ValueError, KeyError, TypeError) as e:
+        print(f'UYARI: {path} okunamadi ({e}). ToF duzeltmesi kapali.')
+        return [(1.0, 0.0)] * 3
+
+
+class RangeFilter:
+    """Bir sensorun son `window` olcumunun medyani. Donanimsiz da test edilebilir."""
+
+    def __init__(self, window=TOF_FILTER):
+        self.window = max(1, int(window))
+        self.values = []
+
+    def update(self, x):
+        self.values.append(x)
+        del self.values[:-self.window]                  # sadece son `window` tanesini tut
+        return sorted(self.values)[len(self.values) // 2]
+
+
+def correct_range(raw_m, scale=1.0, offset=0.0):
+    """Ham okuma (m, gecersizse None) -> duzeltilmis mesafe (m). Gecersiz/uzak = TOF_MAX."""
+    if raw_m is None:
+        return TOF_MAX
+    m = scale * raw_m + offset
+    if m <= 0 or m > TOF_LIMIT:
+        return TOF_MAX
+    return m
 
 
 def wheel_duties(v, w):
@@ -139,10 +191,13 @@ class ToFArray:
             elif not s.is_l1x and hasattr(s, 'start_continuous'):            # surekli olcum: okuma beklemez, daha hizli
                 s.start_continuous()
             self.sensors.append(s)
-        self.last = [TOF_MAX] * 3
+        self.raw = [None] * 3                               # ham son okuma (m), gecersizse None
+        self.calibration = load_tof_calibration()
+        self.filters = [RangeFilter() for _ in range(3)]
 
-    def read(self):
-        """[sol, orta, sag] metre. Gecersiz/uzak olcum = TOF_MAX (simulasyondaki gibi)."""
+    def read_raw(self):
+        """[sol, orta, sag] HAM metre (duzeltme ve filtre YOK). Gecersiz okuma = None.
+        tof_measure.py bunu kullanir. Yeni olcum yoksa ya da I2C hatasi varsa son deger kalir."""
         for i, s in enumerate(self.sensors):
             if s is None:
                 continue
@@ -155,11 +210,17 @@ class ToFArray:
                     mm = -1 if cm is None else cm * 10.0
                 else:
                     mm = s.range
-                m = mm / 1000.0
-                self.last[i] = TOF_MAX if (mm <= 0 or m > TOF_LIMIT) else m
+                self.raw[i] = mm / 1000.0 if mm > 0 else None
             except OSError:
                 pass                                         # I2C hatasi: son degeri koru
-        return list(self.last)
+        return list(self.raw)
+
+    def read(self):
+        """[sol, orta, sag] metre: duzeltilmis + medyan filtreli. Gecersiz/uzak = TOF_MAX (simulasyondaki gibi)."""
+        out = []
+        for raw, (scale, offset), f in zip(self.read_raw(), self.calibration, self.filters):
+            out.append(f.update(correct_range(raw, scale, offset)))
+        return out
 
     def close(self):
         for s in self.sensors:

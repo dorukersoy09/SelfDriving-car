@@ -48,6 +48,7 @@ def main():
     p.add_argument('--record', help='pencere acmadan .mp4 kaydet')
     p.add_argument('--seconds', type=float, default=30)
     p.add_argument('--seed', type=int, default=1)
+    p.add_argument('--noise', default=None, help='olculmus sensor gurultusu (tof_noise.json)')
     a = p.parse_args()
 
     if a.record:
@@ -62,7 +63,7 @@ def main():
     def px(x, y):
         return int((x + HALF) * scale), int((HALF - y) * scale)
 
-    arena = MultiArena(n_npcs=a.npcs, robot_radius=a.radius, seed=a.seed, randomize=False)
+    arena = MultiArena(n_npcs=a.npcs, robot_radius=a.radius, seed=a.seed, randomize=False, noise=a.noise)
     pygame.init()
     screen = (pygame.Surface((SIZE, SIZE + PANEL)) if a.record
               else pygame.display.set_mode((SIZE, SIZE + PANEL)))
