@@ -39,9 +39,24 @@ Bu, referans projenin birebir yöntemi (Stable-Baselines3 PPO). Duckietown'daki 
 | `car/imu_test.py` | araba | MPU-6050 "hep 0" sorununu teşhis eder |
 | `server/brain_server.py` | sunucu Pi | ortak model + NPC kontrolü + kayıt |
 | `server/fleet.json` | sunucu Pi | robotların IP'leri ve rolleri |
-| `server/policy_latest.json` | sunucu Pi | eğitilmiş model (hazır bir tane ekli) |
+| `server/policy_latest.json` | sunucu Pi | eğitilmiş model: iki arabalı PPO, 2,5 milyon adım |
+| `server/policy_single_500k.json` | sunucu Pi | eski tek arabalı model (karşılaştırma için) |
+| `server/fleet_npc.json` | sunucu Pi | NPC eklenmiş örnek robot listesi |
+| `server/brain.service`, `car/car.service` | Pi'ler | açılışta otomatik başlatma (isteğe bağlı) |
+| `deploy.sh` | Mac | kodu ve modeli tek komutla Pi'lere kopyalar |
 | `training/train_and_export.sh` | laptop | PPO eğitimi + ölçüm + dışa aktarma |
 | `training/doruk_arena.json` | laptop | simülasyondaki platform (engeller, NPC) |
+
+## 0. Kodu Pi'lere gönder (tek komut)
+
+Mac'te, bu deponun kök klasöründe:
+
+```bash
+bash cars/deploy.sh            # sunucu + car1 + car2
+bash cars/deploy.sh server     # sadece sunucu (ör. yeni model sonrası)
+```
+
+Sunucuya `server/` ve `pai_robot/` kopyalanır. `brain_server.py` `pai_robot`'u kendisi bulur, ayrıca physical-ai klonlamaya gerek yok. Arabalara `car/` kopyalanır.
 
 ## 1. Arabaları hazırla (her araba için bir kez)
 
@@ -119,7 +134,6 @@ Sunucu kapanırsa NPC de durur. Sunucusuz dolaşsın istersen arabada `car_clien
 
 ```bash
 sudo apt install -y git python3-numpy
-git clone https://github.com/yalcins/physical-ai ~/physical-ai   # ortak kod (Policy, UdpRobot)
 # Mac'ten:  scp -r robot-server pi@10.0.104.45:~/
 cd ~/robot-server/server
 nano fleet.json            # car2 ve npc1 IP'lerini yaz (arabada: hostname -I)
@@ -133,15 +147,16 @@ Ekranda her saniye her robotun mesafeleri, gyro değeri ve verilen komut görün
 
 ## 4. Modeli eğit (Mac'te önerilir; sunucu Pi'de 5-10 kat yavaş)
 
+Önerilen yol iki arabalı eğitim (bölüm 5). Eski tek arabalı yol da duruyor:
+
 ```bash
-git clone https://github.com/yalcins/physical-ai ~/physical-ai
-cd ~/physical-ai && python3 -m venv .venv && source .venv/bin/activate
+git clone https://github.com/dorukersoy09/SelfDriving-car ~/SelfDriving-car
+cd ~/SelfDriving-car && python3 -m venv .venv && source .venv/bin/activate
 pip install torch && pip install -r pai_gym/requirements.txt
-bash ~/robot-server/training/train_and_export.sh                          # ~10 dk, 500 bin adım
-SERVER=pi@10.0.104.45 bash ~/robot-server/training/train_and_export.sh    # bitince sunucuya da kopyalar
+REPO=~/SelfDriving-car bash cars/training/train_and_export.sh                          # tek araba, ~10 dk
 ```
 
-Ekteki hazır model (`doruk-ppo-500k-f3`) simülasyonda 100 bölümde ölçüldü: sabit engellerde %21, hareketli NPC'lerle %51 bölüm 50 saniye dolmadan çarpışmayla bitti. Başlangıç için yeterli. Daha iyisi için `STEPS=2000000` ile eğit.
+`server/policy_latest.json` artık iki arabalı simülatörde 2,5 milyon adım eğitilmiş model (bkz. bölüm 5). Eski tek arabalı model `server/policy_single_500k.json` olarak duruyor.
 
 Sunucu yeni `policy_latest.json` dosyasını 2 saniye içinde kendiliğinden yükler, yeniden başlatmana gerek yok. `training/doruk_arena.json` dosyasına kendi platformundaki engelleri metre cinsinden yaz. `RADIUS=0.12` ile arabanın gerçek yarıçapını ver.
 

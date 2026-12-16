@@ -1,0 +1,19 @@
+# Sunucu Pi acilinca beyni otomatik baslat (istege bagli).
+# Kurulum (SUNUCU Pi'nin terminalinde):
+#   sudo cp ~/robot-server/server/brain.service /etc/systemd/system/
+#   sudo systemctl enable --now brain
+# Durdurmak: sudo systemctl stop brain      Kayit: journalctl -u brain -f
+[Unit]
+Description=Robot arabalar - merkezi beyin sunucusu
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/robot-server/server
+ExecStart=/usr/bin/python3 brain_server.py --quiet
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

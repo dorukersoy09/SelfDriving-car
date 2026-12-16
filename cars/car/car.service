@@ -1,0 +1,19 @@
+# Araba Pi acilinca istemciyi otomatik baslat (istege bagli).
+# Kurulum (ARABANIN terminalinde; car2 icin --name car2 yap):
+#   sudo cp ~/car/car.service /etc/systemd/system/
+#   sudo systemctl enable --now car
+# Istemci sunucudan komut gelmedikce motorlari calistirmaz (0,5 sn guvenlik durdurmasi).
+[Unit]
+Description=Robot araba istemcisi
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/car
+ExecStart=/home/pi/carenv/bin/python car_client.py --name car1
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

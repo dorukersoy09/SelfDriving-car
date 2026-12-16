@@ -40,7 +40,7 @@ def load_layers(path):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--repo', default=str(Path.home() / 'physical-ai'))
+    p.add_argument('--repo', default=str(HERE.parent.parent.parent))
     p.add_argument('--policy', default=str(HERE / 'policy_multi.json'))
     p.add_argument('--mode', choices=['model', 'random'], default='model')
     p.add_argument('--npcs', type=int, default=None)
